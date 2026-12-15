@@ -1,0 +1,108 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-iso3166-ukr
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.ukrmarketentrycompliance.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-iso3166-ukr")
+  (:iri-base "https://itonami.cloud/ns/ukr-market-entry-compliance#")
+
+  (class :ukr-market-entry-compliance/ComplianceRegistryEntry
+    (:extends [:kotoba/Resource])
+    (:implements [:ukr-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :ukr-market-entry-compliance/entityId)
+    (:required [:ukr-market-entry-compliance/entityId :ukr-market-entry-compliance/edrpouCode :ukr-market-entry-compliance/edrpouVerified :ukr-market-entry-compliance/registrationDate :ukr-market-entry-compliance/procurementEligible :ukr-market-entry-compliance/complianceScore :ukr-market-entry-compliance/catalogItemId])
+    (:invariant "Every ComplianceRegistryEntry must have a non-empty edrpouCode and a registrationDate; edrpouVerified must be false until verify-edrpou-code")
+    (:meaning "governed-entity"))
+
+  (class :ukr-market-entry-compliance/StatutoryObligation
+    (:extends [:kotoba/Resource])
+    (:implements [:ukr-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :ukr-market-entry-compliance/obligationId)
+    (:required [:ukr-market-entry-compliance/obligationId :ukr-market-entry-compliance/statuteCode :ukr-market-entry-compliance/obligationType :ukr-market-entry-compliance/deadline :ukr-market-entry-compliance/fulfilled :ukr-market-entry-compliance/sourceUrl :ukr-market-entry-compliance/entityId])
+    (:invariant "A StatutoryObligation must carry a sourceUrl that was actually fetched and read; summaries state only what the cited source confirms — never")
+    (:meaning "obligation-tracker"))
+
+  (class :ukr-market-entry-compliance/CultureCatalogItem
+    (:extends [:kotoba/Resource])
+    (:implements [:ukr-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :ukr-market-entry-compliance/catalogItemId)
+    (:required [:ukr-market-entry-compliance/catalogItemId :ukr-market-entry-compliance/iso3Code :ukr-market-entry-compliance/category :ukr-market-entry-compliance/summary :ukr-market-entry-compliance/sourceUrl :ukr-market-entry-compliance/retrievedAt])
+    (:invariant "Every CultureCatalogItem must have a sourceUrl and a retrievedAt timestamp; items not present in culture.facts/catalog have no spec-basis an")
+    (:meaning "provenance-catalog-entry"))
+
+  (class :ukr-market-entry-compliance/MarketEntryPhase
+    (:extends [:kotoba/Resource])
+    (:implements [:ukr-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :ukr-market-entry-compliance/phaseId)
+    (:required [:ukr-market-entry-compliance/phaseId :ukr-market-entry-compliance/phaseName :ukr-market-entry-compliance/sequenceOrder :ukr-market-entry-compliance/isTerminal :ukr-market-entry-compliance/governorContractVersion :ukr-market-entry-compliance/entityId])
+    (:invariant "Phases must form a linear sequence with no cycles; only the governor contract may authorize a phase transition, and terminal phases admit no")
+    (:meaning "workflow-state-node"))
+
+  (class :ukr-market-entry-compliance/AuditLedgerRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:ukr-market-entry-compliance/DomainGovernedArtifact])
+    (:primary-key :ukr-market-entry-compliance/ledgerRecordId)
+    (:required [:ukr-market-entry-compliance/ledgerRecordId :ukr-market-entry-compliance/actionType :ukr-market-entry-compliance/actorId :ukr-market-entry-compliance/timestamp :ukr-market-entry-compliance/payloadHash :ukr-market-entry-compliance/immutable :ukr-market-entry-compliance/entityId :ukr-market-entry-compliance/phaseId])
+    (:invariant "Audit ledger records are append-only and immutable; once written, no field may be modified, ensuring public-spend transparency and traceabil")
+    (:meaning "immutable-trail"))
+
+  (relation :ukr-market-entry-compliance/hasStatutoryObligation
+    (:from :ukr-market-entry-compliance/ComplianceRegistryEntry)
+    (:to :ukr-market-entry-compliance/StatutoryObligation)
+    (:foreign-key :ukr-market-entry-compliance/entityId))
+
+  (relation :ukr-market-entry-compliance/governedByPhase
+    (:from :ukr-market-entry-compliance/ComplianceRegistryEntry)
+    (:to :ukr-market-entry-compliance/MarketEntryPhase)
+    (:foreign-key :ukr-market-entry-compliance/entityId))
+
+  (relation :ukr-market-entry-compliance/producedAuditRecord
+    (:from :ukr-market-entry-compliance/ComplianceRegistryEntry)
+    (:to :ukr-market-entry-compliance/AuditLedgerRecord)
+    (:foreign-key :ukr-market-entry-compliance/entityId))
+
+  (relation :ukr-market-entry-compliance/catalogItemForCountry
+    (:from :ukr-market-entry-compliance/CultureCatalogItem)
+    (:to :ukr-market-entry-compliance/ComplianceRegistryEntry)
+    (:foreign-key :ukr-market-entry-compliance/catalogItemId))
+
+  (relation :ukr-market-entry-compliance/phaseTransitionRecord
+    (:from :ukr-market-entry-compliance/MarketEntryPhase)
+    (:to :ukr-market-entry-compliance/AuditLedgerRecord)
+    (:foreign-key :ukr-market-entry-compliance/phaseId))
+
+  (action :ukr-market-entry-compliance/verify-edrpou-code
+    (:target :ukr-market-entry-compliance/ComplianceRegistryEntry)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Verifies the EDRPOU code of a compliance registry entry against the Ukrainian state register and updates the edrpouVerified flag."))
+
+  (action :ukr-market-entry-compliance/advance-market-entry-phase
+    (:target :ukr-market-entry-compliance/MarketEntryPhase)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Transitions a compliance registry entry to the next phase in the market-entry workflow, enforcing governor contract rules."))
+
+  (action :ukr-market-entry-compliance/fulfill-statutory-obligation
+    (:target :ukr-market-entry-compliance/StatutoryObligation)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Marks a statutory obligation as fulfilled and records the fulfillment timestamp."))
+
+  (action :ukr-market-entry-compliance/register-culture-catalog-item
+    (:target :ukr-market-entry-compliance/CultureCatalogItem)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Registers a new national culture catalog item with mandatory source URL and retrieval timestamp provenance."))
+
+  (action :ukr-market-entry-compliance/append-audit-ledger-record
+    (:target :ukr-market-entry-compliance/AuditLedgerRecord)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Appends an immutable audit record to the ledger capturing a state transition or data mutation."))
+
+)
